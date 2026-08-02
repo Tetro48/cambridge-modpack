@@ -569,7 +569,6 @@ end
 function GlacialInsanity:spawnIceBlockParticlesOnLinesCleared(lines)
 	for y = 25 - lines, 24, 1 do
 		for x, block in pairs(self.grid.grid[y]) do
-			print(block.frozen, x, y)
 			if block.frozen then
 				self.ice_particle_system:moveTo(56 + x * 16, y * 16 + 8)
 				self.ice_particle_system:emit(1)
