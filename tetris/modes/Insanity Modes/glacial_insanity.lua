@@ -127,7 +127,7 @@ function PikiiGrid:draw()
 					drawImage(blocks[self.grid[y][x].skin]["F"], 48+x*16, y*16, 0, 16, 16)
 				elseif self.grid[y][x].frozen then
 					love.graphics.setColor(1, 1, 1, 1)
-					drawImage(blocks["2tie"]["I"] or blocks[self.grid[y][x].skin]["F"], 48+x*16, y*16, 0, 16, 16)
+					drawImage(blocks["2tie"]["I"] or blocks["2tie"]["F"], 48+x*16, y*16, 0, 16, 16)
 				else
 					if self.grid[y][x].colour == "X" then
 						love.graphics.setColor(0, 0, 0, 0)
@@ -296,6 +296,17 @@ function GlacialInsanity:new(secrets, replay_properties)
 		self.level = 500
 		self.grid.pikii_height = 25
 	end
+
+	self.ice_particle_system = love.graphics.newParticleSystem(blocks["2tie"]["I"] or blocks["2tie"]["F"])
+	self.ice_particle_system:setSpin(-math.pi, math.pi)
+	self.ice_particle_system:setParticleLifetime(6)
+	self.ice_particle_system:setLinearAcceleration(0, 800, 0, 1200)
+	self.ice_particle_system:setSpread(math.pi)
+	self.ice_particle_system:setDirection(-math.pi/2)
+	self.ice_particle_system:setSpeed(100, 150)
+	if replay_properties then
+		self.replay_mode = true
+	end
 end
 
 function GlacialInsanity:initialize(ruleset)
@@ -384,6 +395,7 @@ function GlacialInsanity:hitTorikan(old_level, new_level)
 end
 
 function GlacialInsanity:advanceOneFrame()
+	self.ice_particle_system:update(1/getTargetFPS())
 	if self.clear then
 		if self.ready_frames == 0 or self.roll_frames == -1 then
 			self.roll_frames = self.roll_frames + 1
@@ -440,7 +452,7 @@ end
 function GlacialInsanity:initializeOrHold(inputs, ruleset)
 	self.backstep_piece_shape = self.next_queue[1].shape
 	self:addBackstep()
-	self.super.initializeOrHold(self, inputs, ruleset)
+	GameMode.initializeOrHold(self, inputs, ruleset)
 end
 
 function GlacialInsanity:applyBackstep(frames)
@@ -554,8 +566,20 @@ function GlacialInsanity:onPieceRotate(piece, grid, drot)
 	end
 end
 
+function GlacialInsanity:spawnIceBlockParticlesOnLinesCleared(lines)
+	for y = 25 - lines, 24, 1 do
+		for x, block in pairs(self.grid.grid[y]) do
+			print(block.frozen, x, y)
+			if block.frozen then
+				self.ice_particle_system:moveTo(56 + x * 16, y * 16 + 8)
+				self.ice_particle_system:emit(1)
+			end
+		end
+	end
+end
+
 function GlacialInsanity:onPieceLock(piece, cleared_row_count)
-	self.super:onPieceLock()
+	GameMode.onPieceLock(self, piece, cleared_row_count)
 	if cleared_row_count == 0 then
 		self:advanceBottomRow(1)
 	else
@@ -564,12 +588,14 @@ function GlacialInsanity:onPieceLock(piece, cleared_row_count)
 	if cleared_row_count == 3 then
 		if self.level >= 500 then
 			self.ice_removed = self.ice_removed + 1
+			self:spawnIceBlockParticlesOnLinesCleared(1)
 			self.grid:clearBottomRows(1)
 		end
 	elseif cleared_row_count >= 4 then
 		self.medals.quads = self.medals.quads + 1
 		if self.level >= 500 then
 			self.ice_removed = self.ice_removed + 2
+			self:spawnIceBlockParticlesOnLinesCleared(2)
 			self.grid:clearBottomRows(2)
 		end
 	end
@@ -755,23 +781,21 @@ function GlacialInsanity.easeInSine(x)
 end
 
 function GlacialInsanity:onGameOver()
-	self.super.onGameOver(self)
+	GameMode.onGameOver(self)
 	bgm_level = -1
 	love.graphics.setColor(1, 1, 1, 1)
-	if self.game_over_frames > 180 then
+	love.graphics.draw(self.ice_particle_system)
+	if self.game_over_frames > 120 then
 		love.graphics.printf("STATISTICS", font_8x11_small, 64, 96, 160, "center")
 	end
-	if self.game_over_frames > 210 then
-		love.graphics.printf(string.format([[
-Single Clears: %d
-Double Clears: %d
-Triple Clears: %d
-Quad Clears: %d
-Ice lines removed: %d]],
-self.line_clears[1] or 0,
-self.line_clears[2] or 0,
-self.line_clears[3] or 0,
-self.line_clears[4] or 0, self.ice_removed), font_3x5_2, 64, 128, 160, "center")
+	if self.game_over_frames > 150 then
+		local string_table = {}
+		table.insert(string_table, string.format("Single Clears: %d", self.line_clears[1] or 0))
+		if self.game_over_frames > 160 then table.insert(string_table, string.format("Double Clears: %d", self.line_clears[2] or 0)) end
+		if self.game_over_frames > 170 then table.insert(string_table, string.format("Triple Clears: %d", self.line_clears[3] or 0)) end
+		if self.game_over_frames > 180 then table.insert(string_table, string.format("Quad Clears: %d", self.line_clears[4] or 0)) end
+		if self.game_over_frames > 190 then table.insert(string_table, string.format("Ice lines removed: %d", self.ice_removed or 0)) end
+		love.graphics.printf(table.concat(string_table, "\n"), font_3x5_2, 64, 128, 160, "center")
 	end
 end
 
@@ -782,8 +806,25 @@ local RED_ENDGAME_SHADER = love.graphics.newShader[[
 	}
 ]]
 
+function GlacialInsanity:updateOnGameOver()
+	GameMode.updateOnGameOver(self)
+	self.ice_particle_system:update(1/getTargetFPS())
+	if self.game_over_frames == 120 or (self.game_over_frames >= 150 and self.game_over_frames <= 190 and self.game_over_frames % 10 == 0) then
+		playSE("erase", "single")
+		if self.game_over_frames == 120 then
+			self.ice_particle_system:moveTo(144, 104)
+		else
+			self.ice_particle_system:moveTo(144, 132 + (self.game_over_frames - 150) * 2)
+		end
+		self.ice_particle_system:setEmissionArea("uniform", 80, 0)
+		self.ice_particle_system:emit(10)
+	end
+end
+
 function GlacialInsanity:drawScoringInfo()
 	-- GlacialInsanity.super.drawScoringInfo(self)
+
+	love.graphics.draw(self.ice_particle_system, 0, 0)
 
 	pitchBGM(1)
 	if scene.paused and not was_paused then
@@ -811,6 +852,9 @@ function GlacialInsanity:drawScoringInfo()
 	love.graphics.printf(self.medals.quads, text_x, 260, 80, "right")
 	love.graphics.printf(self.medals.pikii, text_x, 280, 80, "right")
 	love.graphics.printf("LEVEL", text_x, 320, 40, "left")
+	if self.replay_mode then
+		love.graphics.printf(string.format("clear bonus: (+%d)", math.floor((self.medals.pikii / 25) + (self.medals.quads / 10))), font_3x5, text_x, 247, 120, "left")
+	end
 	local sg = self.grid:checkSecretGrade()
 	if sg >= 5 then 
 		love.graphics.printf("SECRET GRADE", 240, 430, 180, "left")
@@ -830,9 +874,23 @@ function GlacialInsanity:drawScoringInfo()
 				self.coolregret_timer = self.coolregret_timer - 1
 		end
 
-	love.graphics.setColor(0.2, 0.2, 1, 1)
-	if self.ice_warning > 0 then
-		love.graphics.printf(string.rep("!", self.ice_warning), font_3x5_4, 64, 80, 160, "center")
+	if not (self.game_over or self.completed) then
+		love.graphics.setColor(0.2, 0.2, 1, 0.333)
+		if self.ice_warning > 0 then
+			love.graphics.setColor(0.2, 0.2, 1, 1)
+			love.graphics.printf(string.rep("!", self.ice_warning), font_3x5_4, 64, 80, 160, "center")
+			love.graphics.setColor(0.2, 0.2, 1, 0.5)
+		end
+		if self.level >= 500 then
+			love.graphics.printf(string.format("flash-freeze in %d", math.ceil(self:getGarbageLimit() - self.ice_accum)), font_3x5_2, 64, 110, 160, "center")
+			if not self.legacy_mode or not self.clear then
+				if self.ice_accum >= 1 then
+					love.graphics.printf(string.format("%d lines to delay", Mod1(self.ice_accum * 8 + 1, 8)), font_3x5_2, 64, 130, 160, "center")
+				elseif self.ice_accum > 0 and self.replay_mode then
+					love.graphics.printf(string.format("%d lines to reset accum", Mod1(self.ice_accum * 8, 8)), font_3x5, 64, 130, 160, "center")
+				end
+			end
+		end
 	end
 	love.graphics.setColor(1, 1, 1, 1)
 	love.graphics.setFont(font_3x5_3)
@@ -879,7 +937,7 @@ local INVERSION_SHADER = love.graphics.newShader[[
 function GlacialInsanity:drawBackground()
 	local old_shader = love.graphics.getShader()
 	love.graphics.setShader(INVERSION_SHADER)
-	self.super.drawBackground(self)
+	GameMode.drawBackground(self)
 	love.graphics.setShader(old_shader)
 end
 
