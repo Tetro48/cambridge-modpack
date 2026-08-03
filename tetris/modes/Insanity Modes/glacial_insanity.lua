@@ -870,12 +870,12 @@ function GlacialInsanity:drawScoringInfo()
 		love.graphics.printf("LEGACY MODE", text_x, 300, 250, "left")
 	end
 
-	self:drawSectionTimesWithSplits(math.floor(self.level / 100) + 1)
+	self:drawSectionTimesWithSplits(math.floor((self.level - self.starting_level) / 100) + 1)
 
 	if(self.coolregret_timer > 0) then
-				love.graphics.printf(self.coolregret_message, 64, 400, 160, "center")
-				self.coolregret_timer = self.coolregret_timer - 1
-		end
+		love.graphics.printf(self.coolregret_message, 64, 400, 160, "center")
+		self.coolregret_timer = self.coolregret_timer - 1
+	end
 
 	if not (self.game_over or self.completed) then
 		love.graphics.setColor(0.2, 0.2, 1, 0.333)
