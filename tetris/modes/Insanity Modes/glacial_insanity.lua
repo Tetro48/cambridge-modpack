@@ -294,6 +294,7 @@ function GlacialInsanity:new(secrets, replay_properties)
 	if secrets.generic_1 then
 		self.medals.pikii = 10
 		self.level = 500
+		self.starting_level = 500
 		self.grid.pikii_height = 25
 	end
 
@@ -853,6 +854,9 @@ function GlacialInsanity:drawScoringInfo()
 	love.graphics.printf("LEVEL", text_x, 320, 40, "left")
 	if self.replay_mode then
 		love.graphics.printf(string.format("clear bonus: (+%d)", math.floor((self.medals.pikii / 25) + (self.medals.quads / 10))), font_3x5, text_x, 247, 120, "left")
+	end
+	if self.starting_level then
+		love.graphics.printf("from: "..self.starting_level, text_x, 365, 120, "left")
 	end
 	local sg = self.grid:checkSecretGrade()
 	if sg >= 5 then 
