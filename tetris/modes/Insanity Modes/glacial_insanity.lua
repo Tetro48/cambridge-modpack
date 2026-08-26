@@ -236,7 +236,10 @@ function GlacialInsanity:new(secrets, replay_properties)
 	if secrets.generic_3 and (not replay_properties or replay_properties.version >= 2) then
 		self.full_throttle = true
 	end
-	self:setReplayProperty("version", 2)
+	if secrets.generic_4 and (not replay_properties or replay_properties.version >= 3) then
+		self.timed_mode = true
+	end
+	self:setReplayProperty("version", 3)
 	self.grid = PikiiGrid(10, 24)
 	self.grade = 0
 	self.last_pikii_row_count = 0
@@ -280,6 +283,9 @@ function GlacialInsanity:new(secrets, replay_properties)
 
 	self.display_frames = 0
 
+	self.remaining_frames = frameTime(8, 00)
+	self.lost_time_warning = 0
+
 	self.randomizer = History6RollsRandomizer()
 
 	self.lock_drop = true
@@ -296,6 +302,7 @@ function GlacialInsanity:new(secrets, replay_properties)
 		self.level = 500
 		self.starting_level = 500
 		self.grid.pikii_height = 25
+		self.remaining_frames = frameTime(6, 00)
 	end
 
 	self.ice_particle_system = love.graphics.newParticleSystem(blocks["2tie"]["I"] or blocks["2tie"]["F"])
@@ -397,9 +404,16 @@ end
 
 function GlacialInsanity:advanceOneFrame()
 	self.ice_particle_system:update(1/getTargetFPS())
+	self.lost_time_warning = self.lost_time_warning - 1
+	if self.lost_time_warning > 0 then
+		return false
+	end
 	if self.clear then
 		if self.ready_frames == 0 or self.roll_frames == -1 then
 			self.roll_frames = self.roll_frames + 1
+			if self.timed_mode and self.roll_frames > 0 then
+				self.remaining_frames = self.remaining_frames - 1
+			end
 		end
 		if self.roll_frames < 0 then
 			if self.roll_frames + 1 == self.end_game_rollback_duration + self.end_game_intro_duration then
@@ -422,7 +436,7 @@ function GlacialInsanity:advanceOneFrame()
 			if self.lcd == 0 then
 				return false
 			end
-		elseif self.roll_frames > frameTime(1, 5) then
+		elseif self.remaining_frames <= 0 or (not self.timed_mode and self.roll_frames > frameTime(1, 5)) then
 			switchBGM(nil)
 			self:playBGMLevel(-1)
 			self.roll_points = self.level >= 3000 and self.roll_points + 150 or self.roll_points
@@ -446,6 +460,12 @@ function GlacialInsanity:advanceOneFrame()
 	elseif self.ready_frames == 0 then
 		self.frames = self.frames + 1
 		self.display_frames = self.display_frames + 1
+		if self.timed_mode then
+			self.remaining_frames = self.remaining_frames - 1
+			if self.remaining_frames < 0 then
+				self.game_over = true
+			end
+		end
 	end
 	return true
 end
@@ -552,7 +572,7 @@ function GlacialInsanity:onLineClear(cleared_row_count)
 end
 
 function GlacialInsanity:getFuzzyLevelRequirement()
-	return 3000 + (self.line_clears[4] or 0) * 4 + (self.line_clears[3] or 0) * 3 + (self.line_clears[2] or 0) * 2 + (self.line_clears[1] or 0) * 2 + self.medals.pikii * 10
+	return (self.timed_mode and 4500 or 3000) + (self.line_clears[4] or 0) * 4 + (self.line_clears[3] or 0) * 3 + (self.line_clears[2] or 0) * 2 + (self.line_clears[1] or 0) * 2 + self.medals.pikii * 10
 end
 
 function GlacialInsanity:onPieceMove(piece, grid, dx)
@@ -624,6 +644,29 @@ function GlacialInsanity:updateScore(level, drop_bonus, cleared_lines)
 	end
 end
 
+function GlacialInsanity:onEnterOrHold(inputs, ruleset)
+	if not self.grid:canPlacePiece(self.piece) and self.timed_mode then
+		if self.level >= 500 then
+			self:spawnIceBlockParticlesOnLinesCleared(4)
+			self.grid:clearBottomRows(4)
+		end
+		for i = 1, 8 do
+			self.grid:clearSpecificRow(i)
+		end
+		self.remaining_frames = self.remaining_frames - frameTime(0, 30)
+		self.remaining_frames = math.max(-1, self.remaining_frames)
+		self.lost_time_warning = 60
+		playSE("error")
+		playSE("error")
+		playSE("error")
+		playSE("erase", "quad")
+		if self.remaining_frames <= 0 then
+			self.game_over = true
+		end
+		return
+	end
+	GameMode.onEnterOrHold(self, inputs, ruleset)
+end
 
 function GlacialInsanity:clearPikii()
 	-- fix cleared row table
@@ -809,6 +852,7 @@ local RED_ENDGAME_SHADER = love.graphics.newShader[[
 function GlacialInsanity:updateOnGameOver()
 	GameMode.updateOnGameOver(self)
 	self.ice_particle_system:update(1/getTargetFPS())
+	self.lost_time_warning = self.lost_time_warning - 1
 	if self.game_over_frames == 120 or (self.game_over_frames >= 150 and self.game_over_frames <= 190 and self.game_over_frames % 10 == 0) then
 		playSE("erase", "single")
 		if self.game_over_frames == 120 then
@@ -819,6 +863,31 @@ function GlacialInsanity:updateOnGameOver()
 		self.ice_particle_system:setEmissionArea("uniform", 80, 0)
 		self.ice_particle_system:emit(10)
 	end
+end
+
+function GlacialInsanity:getTimeWarningFlash()
+	if self.timed_mode then
+		if self.remaining_frames > frameTime(0, 30) then
+			return 0
+		elseif self.remaining_frames > frameTime(0, 15) then
+			return self.remaining_frames % 60 < 20 and 1 or 0
+		elseif self.remaining_frames > frameTime(0, 5) then
+			return self.remaining_frames % 20 < 10 and 1 or 0
+		else
+			return self.remaining_frames % 10 < 5 and 1 or 0
+		end
+	elseif self.clear then
+		if self.roll_frames < frameTime(0, 50) then
+			return 0
+		elseif self.roll_frames < frameTime(0, 55) then
+			return self.roll_frames % 60 > 40 and 1 or 0
+		elseif self.roll_frames < frameTime(1, 0) then
+			return self.roll_frames % 20 > 10 and 1 or 0
+		else
+			return self.roll_frames % 10 > 5 and 1 or 0
+		end
+	end
+	return 0
 end
 
 function GlacialInsanity:drawScoringInfo()
@@ -906,10 +975,20 @@ function GlacialInsanity:drawScoringInfo()
 	end
 
 	love.graphics.setFont(font_8x11)
-	if self.clear then
+	if self.timed_mode then
+		love.graphics.setColor(1, 1 - self:getTimeWarningFlash() - math.max(0, self.lost_time_warning / 30), 0, 1)
+		love.graphics.printf(formatTime(self.remaining_frames), 64, 420, 160, "center")
+		love.graphics.rectangle("fill", 64, 450, 160 * (self.remaining_frames / frameTime(8, 00)), 4)
+		love.graphics.rectangle("line", 64, 450, 160, 4)
+		love.graphics.setColor(1, 0, 0, math.min(0.5, (self.lost_time_warning / 30)))
+		love.graphics.rectangle("fill", 64, 80, 160, 64)
+		love.graphics.setColor(1, 1, 1, 1)
+	elseif self.clear then
 		if self.roll_frames < 0 then
 			love.graphics.printf(formatTime(self.display_frames), 64, 420, 160, "center")
 		else
+			local warning_flash = self:getTimeWarningFlash()
+			love.graphics.setColor(warning_flash, 0, 1 - warning_flash, 1)
 			love.graphics.printf(formatTime(math.min(3900 - self.roll_frames, 3900)), 64, 420, 160, "center")
 		end
 	else
@@ -948,11 +1027,31 @@ function GlacialInsanity:getBackground()
 	return math.floor(self.level / 100)
 end
 
+function GlacialInsanity:getModifiersString()
+	local modifiers = {}
+	if self.legacy_mode and self.full_throttle then
+		table.insert(modifiers, "ID")
+	elseif self.legacy_mode then
+		table.insert(modifiers, "LM")
+	elseif self.full_throttle then
+		table.insert(modifiers, "FT")
+	end
+	if self.starting_level and self.starting_level > 0 then
+		table.insert(modifiers, "Lv"..self.starting_level)
+	end
+	if self.timed_mode then
+		table.insert(modifiers, "CLOCK")
+	end
+	if #modifiers == 0 then return nil end
+	return table.concat(modifiers, " ")
+end
+
 function GlacialInsanity:getHighscoreData()
 	return {
 		level = self.level,
 		frames = self.frames,
 		grade = self.grade,
+		modifiers = self:getModifiersString()
 	}
 end
 
