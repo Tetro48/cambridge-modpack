@@ -12,6 +12,13 @@ GlacialInsanity.hash = "GlacialInsanity"
 GlacialInsanity.description = "The ultimate challenge of determination against ice. Note: The ice do not act the same as in Survival A4."
 GlacialInsanity.tags = {"Insanity", "Freezing Blocks", "Near-impossible"}
 
+GlacialInsanity.highscore_format = {
+	grade = {sort = 1},
+	score = {},
+	level = {sort = 2},
+	frames = {fps = 60, sort = 3},
+}
+
 
 if loadSound then
 	loadSound("res/se/warn_ice.wav", "warn_ice")
@@ -43,6 +50,7 @@ end
 local Grid = require 'tetris.components.grid'
 local PikiiGrid = Grid:extend()
 local empty = Grid(1,1).grid[1][1]
+local is_ice_bone_unique = blocks_paths["bone_world"] and blocks_paths["bone_world"].I:find("bonei")
 
 function PikiiGrid:new(width, height)
 	PikiiGrid.super.new(self, width, height)
@@ -127,7 +135,7 @@ function PikiiGrid:draw()
 					drawImage(blocks[self.grid[y][x].skin]["F"], 48+x*16, y*16, 0, 16, 16)
 				elseif self.grid[y][x].frozen then
 					love.graphics.setColor(1, 1, 1, 1)
-					drawImage(blocks["2tie"]["I"] or blocks["2tie"]["F"], 48+x*16, y*16, 0, 16, 16)
+					drawImage(blocks[is_ice_bone_unique and "bone" or "2tie"]["I"] or blocks["2tie"]["F"], 48+x*16, y*16, 0, 16, 16)
 				else
 					if self.grid[y][x].colour == "X" then
 						love.graphics.setColor(0, 0, 0, 0)
@@ -232,6 +240,7 @@ function GlacialInsanity:new(secrets, replay_properties)
 	GlacialInsanity.super.new(self, secrets, replay_properties)
 	if secrets.generic_2 or (replay_properties and not replay_properties.version) then
 		self.legacy_mode = true
+		self.old_timings = true
 	end
 	if secrets.generic_3 and (not replay_properties or replay_properties.version >= 2) then
 		self.full_throttle = true
@@ -239,7 +248,6 @@ function GlacialInsanity:new(secrets, replay_properties)
 	if secrets.generic_4 and (not replay_properties or replay_properties.version >= 3) then
 		self.timed_mode = true
 	end
-	self:setReplayProperty("version", 3)
 	self.grid = PikiiGrid(10, 24)
 	self.grade = 0
 	self.last_pikii_row_count = 0
@@ -305,16 +313,13 @@ function GlacialInsanity:new(secrets, replay_properties)
 		self.remaining_frames = frameTime(6, 00)
 	end
 
-	self.ice_particle_system = love.graphics.newParticleSystem(blocks["2tie"]["I"] or blocks["2tie"]["F"])
-	self.ice_particle_system:setSpin(-math.pi, math.pi)
-	self.ice_particle_system:setParticleLifetime(6)
-	self.ice_particle_system:setLinearAcceleration(0, 800, 0, 1200)
-	self.ice_particle_system:setSpread(math.pi)
-	self.ice_particle_system:setDirection(-math.pi/2)
-	self.ice_particle_system:setSpeed(100, 150)
 	if replay_properties then
 		self.replay_mode = true
+		if replay_properties.version and replay_properties.version < 4 then
+			self.old_timings = true
+		end
 	end
+	self:setReplayProperty("version", 4)
 end
 
 function GlacialInsanity:initialize(ruleset)
@@ -328,28 +333,149 @@ function GlacialInsanity:initialize(ruleset)
 			held_shape = nil;
 		}
 	}
+	self.ice_particle_system = love.graphics.newParticleSystem(is_ice_bone_unique and blocks["bone"]["I"] or blocks["2tie"]["I"] or blocks["2tie"]["F"])
+	self.ice_particle_system:setSpin(-math.pi, math.pi)
+	self.ice_particle_system:setParticleLifetime(6)
+	self.ice_particle_system:setLinearAcceleration(0, 800, 0, 1200)
+	self.ice_particle_system:setSpread(math.pi)
+	self.ice_particle_system:setDirection(-math.pi/2)
+	self.ice_particle_system:setSpeed(100, 150)
 end
 
 function GlacialInsanity:getARE()
-	return 6
+	if self.old_timings or self.legacy_mode then
+		return 6
+	end
+	if self.level < 100 then
+		return 14
+	elseif self.level < 200 then
+		return 12
+	elseif self.level < 300 then
+		return 11
+	elseif self.level < 400 then
+		return 10
+	elseif self.level < 500 then
+		return 8
+	elseif self.level < 1000 then
+		return 12
+	elseif self.level < 1400 then
+		return 10
+	elseif self.level < 1800 then
+		return 8
+	elseif self.level < 2200 then
+		return 7
+	elseif self.level < 2600 then
+		return 5
+	else
+		return 4
+	end
 end
 
 function GlacialInsanity:getLineARE()
-	return 5
+	if self.old_timings or self.legacy_mode then
+		return 5
+	end
+	if self.level < 100 then
+		return 8
+	elseif self.level < 200 then
+		return 7
+	elseif self.level < 300 then
+		return 6
+	elseif self.level < 400 then
+		return 6
+	elseif self.level < 500 then
+		return 5
+	elseif self.level < 1000 then
+		return 8
+	elseif self.level < 1400 then
+		return 7
+	elseif self.level < 1800 then
+		return 6
+	elseif self.level < 2200 then
+		return 5
+	elseif self.level < 2600 then
+		return 4
+	else
+		return 3
+	end
 end
 
 function GlacialInsanity:getDasLimit()
-	return 5
+	if self.old_timings or self.legacy_mode then
+		return 5
+	end
+	if self.level < 100 then
+		return 8
+	elseif self.level < 300 then
+		return 6
+	elseif self.level < 500 then
+		return 5
+	elseif self.level < 1300 then
+		return 8
+	elseif self.level < 1800 then
+		return 7
+	elseif self.level < 2100 then
+		return 6
+	else
+		return 5
+	end
 end
 
 function GlacialInsanity:getLineClearDelay()
-	return 4
+	if self.old_timings or self.legacy_mode then
+		return 4
+	end
+	if self.level < 100 then
+		return 8
+	elseif self.level < 200 then
+		return 7
+	elseif self.level < 300 then
+		return 6
+	elseif self.level < 400 then
+		return 5
+	elseif self.level < 500 then
+		return 4
+	elseif self.level < 1000 then
+		return 5
+	else
+		return 3
+	end
 end
 
 function GlacialInsanity:getLockDelay()
 	if self.full_throttle then
 		return 8
 	end
+	if self.old_timings or self.legacy_mode then
+		return self:getOldLockDelay()
+	end
+	if self.level < 100 then
+		return 20
+	elseif self.level < 200 then
+		return 18
+	elseif self.level < 300 then
+		return 16
+	elseif self.level < 400 then
+		return 15
+	elseif self.level < 500 then
+		return 13
+	elseif self.level < 800 then
+		return 21
+	elseif self.level < 1400 then
+		return 18
+	elseif self.level < 2000 then
+		return 16
+	elseif self.level < 2200 then
+		return 13
+	elseif self.level < 2400 then
+		return 12
+	elseif self.level < 2700 then
+		return 10
+	end
+	return 8
+end
+
+function GlacialInsanity:getOldLockDelay()
 	if self.level < 100 then
 		return 16
 	elseif self.level < 200 then
@@ -383,6 +509,9 @@ function GlacialInsanity:getSkin()
 end
 
 function GlacialInsanity:hitTorikan(old_level, new_level)
+	if not (self.old_timings or self.legacy_mode) then
+		return false
+	end
 	if old_level < 300 and new_level >= 300 and self.frames > frameTime(1,35) then
 		self.level = 300
 		return true
@@ -522,8 +651,15 @@ function GlacialInsanity:whilePieceActive()
 end
 
 function GlacialInsanity:onPieceEnter()
-	if (self.level % 100 ~= 99) and self.frames ~= 0 then
-		self.level = self.level + 1
+	-- this is an intended game mechanic implementation; there's no end game check.
+	if self.frames ~= 0 then
+		if self.level % 100 ~= 99 then
+			self.level = self.level + 1
+			self.bell_rung = false
+		elseif not self.bell_rung then
+			playSE("bell")
+			self.bell_rung = true
+		end
 	end
 	if self.gm4_music_mode and self.level > 470 and self.level < 500 then
 		switchBGM(nil)
@@ -688,9 +824,45 @@ function GlacialInsanity:clearPikii()
 	self.grid.pikii_bypass = true
 end
 
+function GlacialInsanity:getCoolSectionTiming(new_section)
+	if self.old_timings or self.legacy_mode then
+		return frameTime(0, 18)
+	end
+	if new_section == 1 then
+		return frameTime(0, 32)
+	elseif new_section <= 5 then
+		return frameTime(0, 28)
+	elseif new_section < 15 then
+		return frameTime(0, 22)
+	elseif new_section < 20 then
+		return frameTime(0, 18)
+	elseif new_section < 25 then
+		return frameTime(0, 14)
+	else
+		return frameTime(0, 10)
+	end
+end
+
+function GlacialInsanity:getRegretSectionTiming(new_section)
+	if self.old_timings or self.legacy_mode then
+		return frameTime(0, 35)
+	end
+	if new_section <= 5 then
+		return frameTime(0, 50)
+	elseif new_section < 15 then
+		return frameTime(0, 43)
+	elseif new_section < 20 then
+		return frameTime(0, 38)
+	elseif new_section < 25 then
+		return frameTime(0, 33)
+	else
+		return frameTime(0, 27)
+	end
+end
 
 function GlacialInsanity:updateSectionTimes(old_level, new_level)
 	if math.floor(old_level / 100) < math.floor(new_level / 100) then
+		playSE("level_up")
 		local section = math.floor(old_level / 100) + 1
 		local section_time = self.frames - self.section_start_time
 		table.insert(self.section_times, section_time)
@@ -703,12 +875,12 @@ function GlacialInsanity:updateSectionTimes(old_level, new_level)
 			end
 		end
 		self.section_start_time = self.frames
-		if section_time <= frameTime(0,18) then
+		if section_time <= self:getCoolSectionTiming(section) then
 			self.grade = self.grade + 2
 			table.insert(self.coolregrets, 2)
 			self.coolregret_message = "COOL!!"
 			self.coolregret_timer = 300
-		elseif section_time <= frameTime(0,35) then
+		elseif section_time <= self:getRegretSectionTiming(section) then
 			self.grade = self.grade + 1
 			table.insert(self.coolregrets, 1)
 		else
@@ -759,13 +931,18 @@ end
 --Next piece sounds are stubbed out
 function GlacialInsanity:playNextSound() end
 
-local function getLetterGrade(grade)
+function GlacialInsanity:getLetterGrade(grade)
+	local letter_grade_margin = 45
+	if self.timed_mode then
+		-- Increased letter grade margin for the highly skilled on Timed Mode.
+		letter_grade_margin = 60
+	end
 	if grade == 0 then
 		return "1"
-	elseif grade <= 45 then
+	elseif grade <= letter_grade_margin then
 		return "M" .. tostring(grade)
 	elseif grade < 999 then
-		return "GM" .. tostring(grade - 45)
+		return "GM" .. tostring(grade - letter_grade_margin)
 	else
 		return "GOD"
 	end
@@ -937,6 +1114,8 @@ function GlacialInsanity:drawScoringInfo()
 		love.graphics.printf("FULL THROTTLE", text_x, 300, 250, "left")
 	elseif self.legacy_mode then
 		love.graphics.printf("LEGACY MODE", text_x, 300, 250, "left")
+	elseif self.old_timings then
+		love.graphics.printf("OLD TIMINGS", text_x, 300, 250, "left")
 	end
 
 	self:drawSectionTimesWithSplits(math.floor((self.level - (self.starting_level or 0)) / 100) + 1)
@@ -966,7 +1145,7 @@ function GlacialInsanity:drawScoringInfo()
 	end
 	love.graphics.setColor(1, 1, 1, 1)
 	love.graphics.setFont(font_3x5_3)
-	love.graphics.printf(getLetterGrade(math.floor(self.grade)), text_x, 140, 90, "left")
+	love.graphics.printf(self:getLetterGrade(math.floor(self.grade)), text_x, 140, 90, "left")
 	love.graphics.printf(self.score, text_x, 220, 120, "left")
 	love.graphics.printf(self.level, text_x, 340, 50, "right")
 
@@ -1053,6 +1232,13 @@ function GlacialInsanity:getHighscoreData()
 		grade = self.grade,
 		modifiers = self:getModifiersString()
 	}
+end
+
+function GlacialInsanity:getCardSectionDisplayString()
+	if self:getModifiersString() == nil then
+		return self:getLetterGrade(self.grade) .. ", Lv. " .. self.level
+	end
+	return ""
 end
 
 return GlacialInsanity
