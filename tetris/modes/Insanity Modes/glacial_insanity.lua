@@ -315,6 +315,7 @@ function GlacialInsanity:new(secrets, replay_properties)
 
 	if replay_properties then
 		self.replay_mode = true
+		print(replay_properties.version)
 		if replay_properties.version and replay_properties.version < 4 then
 			self.old_timings = true
 		end
@@ -346,6 +347,9 @@ function GlacialInsanity:getARE()
 	if self.old_timings or self.legacy_mode then
 		return 6
 	end
+	if self.full_throttle then
+		return 4
+	end
 	if self.level < 100 then
 		return 14
 	elseif self.level < 200 then
@@ -374,6 +378,9 @@ end
 function GlacialInsanity:getLineARE()
 	if self.old_timings or self.legacy_mode then
 		return 5
+	end
+	if self.full_throttle then
+		return 3
 	end
 	if self.level < 100 then
 		return 8
@@ -404,6 +411,9 @@ function GlacialInsanity:getDasLimit()
 	if self.old_timings or self.legacy_mode then
 		return 5
 	end
+	if self.full_throttle then
+		return 5
+	end
 	if self.level < 100 then
 		return 8
 	elseif self.level < 300 then
@@ -424,6 +434,9 @@ end
 function GlacialInsanity:getLineClearDelay()
 	if self.old_timings or self.legacy_mode then
 		return 4
+	end
+	if self.full_throttle then
+		return 3
 	end
 	if self.level < 100 then
 		return 8
