@@ -673,7 +673,7 @@ function GlacialInsanity:onPieceEnter()
 			self.bell_rung = true
 		end
 	end
-	if self.ordered_music then
+	if self.ordered_music and not self.clear then
 		if (self.level > 470 and self.level < 500) or
 		   (self.level > 1360 and self.level < 1400) or
 		   (self.level > 2340 and self.level < 2400) then
