@@ -29,21 +29,20 @@ if loadBGM then
 	loadBGM("res/bgm/track11.mp3", 11)
 end
 if loadBGMsFromTable then
-	loadBGMsFromTable("gm4_master_head", {
-		"res/bgm/gm4_master_lv1_head.ogg",
-		"res/bgm/gm4_master_lv2_head.ogg",
-		"res/bgm/gm4_master_lv3_head.ogg",
-		"res/bgm/gm4_master_lv4_head.ogg",
-		[6] = "res/bgm/gm4_master_end_head.ogg"
+	loadBGMsFromTable("glacial_insanity_head", {
+		"res/bgm/glacial_insanity_lv1_head.ogg",
+		"res/bgm/glacial_insanity_lv2_head.ogg",
+		"res/bgm/glacial_insanity_lv3_head.ogg",
+		"res/bgm/glacial_insanity_lv4_head.ogg",
+		endgame = "res/bgm/glacial_insanity_end_head.ogg"
 	})
 
-	loadBGMsFromTable("gm4_master_body", {
-		"res/bgm/gm4_master_lv1_body.ogg",
-		"res/bgm/gm4_master_lv2_body.ogg",
-		"res/bgm/gm4_master_lv3_body.ogg",
-		"res/bgm/gm4_master_lv4_body.ogg",
-		"res/bgm/gm4_master_lv5.ogg",
-		"res/bgm/gm4_master_end_body.ogg",
+	loadBGMsFromTable("glacial_insanity_body", {
+		"res/bgm/glacial_insanity_lv1_body.ogg",
+		"res/bgm/glacial_insanity_lv2_body.ogg",
+		"res/bgm/glacial_insanity_lv3_body.ogg",
+		"res/bgm/glacial_insanity_lv4_body.ogg",
+		endgame = "res/bgm/glacial_insanity_end_body.ogg",
 	})
 end
 
@@ -559,8 +558,8 @@ function GlacialInsanity:advanceOneFrame()
 		end
 		if self.roll_frames < 0 then
 			if self.roll_frames + 1 == self.end_game_rollback_duration + self.end_game_intro_duration then
-				if self.gm4_music_mode and bgm["gm4_master_body"] and bgm["gm4_master_body"][6] and bgm["gm4_master_head"] and bgm["gm4_master_head"][6] then
-					self:playBGMLevel(6)
+				if self.ordered_music and bgm["glacial_insanity_body"] and bgm["glacial_insanity_body"].endgame then
+					self:playBGMLevel("endgame")
 				else
 					switchBGM("credit_roll", "gm3")
 				end
@@ -588,14 +587,14 @@ function GlacialInsanity:advanceOneFrame()
 			self.completed = true
 		end
 	elseif self.ready_frames == 1 then
-		if bgm[11] and self.hash == "GlacialInsanity" then
+		if self.level >= 500 and bgm["glacial_insanity_body"] and bgm["glacial_insanity_body"][2] then
+			self:playBGMLevel(2)
+			self.ordered_music = true
+		elseif bgm["glacial_insanity_body"] and bgm["glacial_insanity_body"][1] then
+			self:playBGMLevel(1)
+			self.ordered_music = true
+		elseif bgm[11] and self.hash == "GlacialInsanity" then
 			switchBGMLoop(11)
-		elseif self.level >= 500 and bgm["gm4_master_body"] and bgm["gm4_master_body"][5] then
-			self:playBGMLevel(5)
-			self.gm4_music_mode = true
-		elseif bgm["gm4_master_body"] and bgm["gm4_master_body"][3] and bgm["gm4_master_head"] and bgm["gm4_master_head"][3] then
-			self:playBGMLevel(3)
-			self.gm4_music_mode = true
 		else
 			switchBGMLoop(10)
 		end
@@ -674,9 +673,13 @@ function GlacialInsanity:onPieceEnter()
 			self.bell_rung = true
 		end
 	end
-	if self.gm4_music_mode and self.level > 470 and self.level < 500 then
-		switchBGM(nil)
-		self:playBGMLevel(-1)
+	if self.ordered_music then
+		if (self.level > 470 and self.level < 500) or
+		   (self.level > 1360 and self.level < 1400) or
+		   (self.level > 2340 and self.level < 2400) then
+			switchBGM(nil)
+			self:playBGMLevel(-1)
+		end
 	end
 end
 
@@ -877,14 +880,23 @@ function GlacialInsanity:updateSectionTimes(old_level, new_level)
 	if math.floor(old_level / 100) < math.floor(new_level / 100) then
 		playSE("level_up")
 		local section = math.floor(old_level / 100) + 1
+		local new_section = math.floor(new_level / 100)
 		local section_time = self.frames - self.section_start_time
 		table.insert(self.section_times, section_time)
 		self:clearPikii()
-		if math.floor(new_level / 100) == 5 then
+		if new_section == 5 then
 			self.ice_accum = 0
 			self.grid.pikii_height = 25
-			if self.gm4_music_mode then
-				self:playBGMLevel(5)
+			if self.ordered_music then
+				self:playBGMLevel(2)
+			end
+		end
+		if self.ordered_music then
+			if new_section == 14 then
+				self:playBGMLevel(3)
+			end
+			if new_section == 24 then
+				self:playBGMLevel(4)
 			end
 		end
 		self.section_start_time = self.frames
@@ -985,27 +997,22 @@ local bgm_level = -1
 local was_paused = false
 
 function GlacialInsanity:handleBGM()
-	if bgm.gm4_master_head and bgm.gm4_master_head[bgm_level] and bgm.gm4_master_body and bgm.gm4_master_body[bgm_level] then
+	if bgm.glacial_insanity_head and bgm.glacial_insanity_head[bgm_level] and bgm.glacial_insanity_body and bgm.glacial_insanity_body[bgm_level] then
 		---@type love.Source
 		local musicObj;
-		if not bgm.gm4_master_head[bgm_level]:isPlaying() and not bgm.gm4_master_body[bgm_level]:isPlaying() then
-			switchBGMLoop("gm4_master_body", bgm_level)
+		if not bgm.glacial_insanity_head[bgm_level]:isPlaying() and not bgm.glacial_insanity_body[bgm_level]:isPlaying() then
+			switchBGMLoop("glacial_insanity_body", bgm_level)
 		end
 	end
 end
 
 function GlacialInsanity:playBGMLevel(level)
 	bgm_level = level
-	if bgm.gm4_master_head and bgm.gm4_master_head[level] and bgm.gm4_master_body and bgm.gm4_master_body[level] then
-		switchBGM("gm4_master_head", level)
-		bgm.gm4_master_head[level]:setLooping(false)
-	elseif bgm.gm4_master_body and bgm.gm4_master_body[level] then
-		switchBGMLoop("gm4_master_body", level)
-	else
-		if level == 6 then
-			switchBGMLoop("credit_roll", "gm4_endgame")
-		end
-		switchBGMLoop("gm4_master", level)
+	if bgm.glacial_insanity_head and bgm.glacial_insanity_head[level] and bgm.glacial_insanity_body and bgm.glacial_insanity_body[level] then
+		switchBGM("glacial_insanity_head", level)
+		bgm.glacial_insanity_head[level]:setLooping(false)
+	elseif bgm.glacial_insanity_body and bgm.glacial_insanity_body[level] then
+		switchBGMLoop("glacial_insanity_body", level)
 	end
 end
 
